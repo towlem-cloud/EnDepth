@@ -1,15 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
-
-const ASSIGNMENT = {
-  course: "Fictional Worlds",
-  title: "Power, Fear, and the Stories We Tell About Ourselves",
-  date: "Harkness preparation · Due tomorrow",
-  prompt:
-    "Why does the character make a choice that seems to work against their own safety? What becomes visible when we look beyond the most obvious explanation?",
-  passage:
-    "In the public scene, the character insists that nothing has changed. Moments later, in private, the same character destroys the letter that could have protected them.",
-};
+import {
+  ASSIGNMENT_STORAGE_KEY,
+  COACHING_FOCUS_OPTIONS,
+  MAX_COACH_TURN_OPTIONS,
+  SHOWCASE_ASSIGNMENT,
+  loadAssignmentFromStorage,
+  normalizeAssignment,
+  saveAssignmentToStorage,
+} from "./assignmentConfig";
 
 const STARTER_MESSAGES = [
   {
@@ -509,17 +508,24 @@ function AppHeader({ view, setView, onReset }) {
           </button>
           <button
             type="button"
+            className={view === "setup" ? "active" : ""}
+            onClick={() => setView("setup")}
+          >
+            Teacher Setup
+          </button>
+          <button
+            type="button"
             className={view === "student" ? "active" : ""}
             onClick={() => setView("student")}
           >
-            Student view
+            Student View
           </button>
           <button
             type="button"
             className={view === "teacher" ? "active" : ""}
             onClick={() => setView("teacher")}
           >
-            Teacher view
+            Teacher Dashboard
           </button>
         </nav>
 
@@ -558,7 +564,7 @@ function Overview({ onOpenStudent, onOpenTeacher }) {
               <Icon name="arrow" />
             </button>
             <button className="secondary-button" type="button" onClick={onOpenTeacher}>
-              Preview the teacher dashboard
+              Set up the assignment
             </button>
           </div>
           <div className="hero-proof">
@@ -734,12 +740,12 @@ function SignalCard({ signal }) {
   );
 }
 
-function FieldHeader({ label, helper, value, minimum }) {
+function FieldHeader({ label, helper, value, minimum, htmlFor }) {
   const count = wordCount(value);
   return (
     <div className="field-header">
       <div>
-        <label>{label}</label>
+        <label htmlFor={htmlFor}>{label}</label>
         {helper ? <small>{helper}</small> : null}
       </div>
       {typeof minimum === "number" ? (
@@ -748,6 +754,127 @@ function FieldHeader({ label, helper, value, minimum }) {
         </span>
       ) : null}
     </div>
+  );
+}
+
+
+function TeacherSetup({ onPreviewStudent }) {
+  const [assignment, setAssignment] = useState(() => loadAssignmentFromStorage());
+  const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState("");
+
+  function updateField(field, value) {
+    setAssignment((current) => normalizeAssignment({ ...current, [field]: value }));
+    setStatus("");
+  }
+
+  function validate(nextAssignment) {
+    const nextErrors = {};
+    ["teacherName", "courseName", "assignmentTitle", "centralQuestion"].forEach((field) => {
+      if (!String(nextAssignment[field] || "").trim()) nextErrors[field] = "Required";
+    });
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
+
+  function saveCurrent() {
+    const normalized = normalizeAssignment(assignment);
+    if (!validate(normalized)) {
+      setStatus("Please complete the required fields before saving.");
+      return null;
+    }
+    const saved = saveAssignmentToStorage(normalized);
+    setAssignment(saved);
+    setStatus("Assignment saved. Student View has been updated in this browser.");
+    return saved;
+  }
+
+  function previewStudent() {
+    if (saveCurrent()) onPreviewStudent();
+  }
+
+  function loadShowcaseDemo() {
+    const demo = saveAssignmentToStorage(SHOWCASE_ASSIGNMENT);
+    setAssignment(demo);
+    setErrors({});
+    setStatus("Showcase demo loaded and saved.");
+  }
+
+  function resetAssignment() {
+    window.localStorage.removeItem(ASSIGNMENT_STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent("endepth-assignment-updated", { detail: SHOWCASE_ASSIGNMENT }));
+    setAssignment(SHOWCASE_ASSIGNMENT);
+    setErrors({});
+    setStatus("Assignment reset to the showcase fallback.");
+  }
+
+  const textFields = [
+    ["teacherName", "Teacher name", "Who is leading this assignment?", "input"],
+    ["courseName", "Course name", "What class will students see?", "input"],
+    ["assignmentTitle", "Assignment title", "Name the preparation task.", "input"],
+    ["centralQuestion", "Central question", "The intellectual problem students should prepare to discuss.", "textarea"],
+    ["sourceTitle", "Source title", "The text or course material students should use.", "input"],
+    ["sourcePassage", "Source passage", "Paste the assigned passage or key excerpt.", "textarea"],
+    ["studentDirections", "Student directions", "Concise instructions for the preparation card.", "textarea"],
+    ["evidenceRequirement", "Evidence requirement", "Tell students what counts as grounded evidence.", "textarea"],
+  ];
+
+  return (
+    <main className="page teacher-setup-page">
+      <section className="teacher-banner setup-banner">
+        <div>
+          <div className="banner-meta"><Pill tone="orange">Teacher Setup</Pill><span>Friday showcase ready</span></div>
+          <h1>Define the intellectual task before students open the coach.</h1>
+          <p>The teacher sets the question, source, directions, and coaching boundaries. The AI asks questions but does not provide answers; the final interpretation belongs to the student, and the teacher can review the visible thinking process.</p>
+        </div>
+      </section>
+
+      <section className="content-card setup-note">
+        <Icon name="shield" />
+        <p><strong>Prototype mode:</strong> This assignment is saved only in this browser. A future school version will save assignments to teacher accounts.</p>
+      </section>
+
+      <section className="content-card setup-form-card">
+        <div className="teacher-card-header">
+          <div><div className="card-kicker">Assignment configuration</div><h2>Student-facing settings</h2></div>
+          {status ? <Pill tone={status.includes("saved") || status.includes("loaded") ? "green" : "neutral"}>{status}</Pill> : null}
+        </div>
+        <div className="setup-grid">
+          {textFields.map(([field, label, helper, kind]) => (
+            <div className={kind === "textarea" ? "setup-field wide" : "setup-field"} key={field}>
+              <label htmlFor={`setup-${field}`}>{label}{["teacherName","courseName","assignmentTitle","centralQuestion"].includes(field) ? " *" : ""}</label>
+              <small>{helper}</small>
+              {kind === "textarea" ? (
+                <textarea id={`setup-${field}`} rows={field === "sourcePassage" ? 6 : 3} value={assignment[field]} onChange={(e) => updateField(field, e.target.value)} />
+              ) : (
+                <input id={`setup-${field}`} value={assignment[field]} onChange={(e) => updateField(field, e.target.value)} />
+              )}
+              {errors[field] ? <span className="field-error">{errors[field]}</span> : null}
+            </div>
+          ))}
+          <div className="setup-field">
+            <label htmlFor="setup-coachingFocus">Coaching focus</label>
+            <small>Choose the coach's emphasis.</small>
+            <select id="setup-coachingFocus" value={assignment.coachingFocus} onChange={(e) => updateField("coachingFocus", e.target.value)}>
+              {COACHING_FOCUS_OPTIONS.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          </div>
+          <div className="setup-field">
+            <label htmlFor="setup-maxCoachTurns">Maximum coach turns</label>
+            <small>Each AI question counts as one turn.</small>
+            <select id="setup-maxCoachTurns" value={assignment.maxCoachTurns} onChange={(e) => updateField("maxCoachTurns", Number(e.target.value))}>
+              {MAX_COACH_TURN_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="setup-actions">
+          <button className="primary-button" type="button" onClick={saveCurrent}>Save assignment</button>
+          <button className="secondary-button" type="button" onClick={previewStudent}>Preview as student</button>
+          <button className="secondary-button" type="button" onClick={loadShowcaseDemo}>Load showcase demo</button>
+          <button className="text-button" type="button" onClick={resetAssignment}>Reset assignment</button>
+        </div>
+      </section>
+    </main>
   );
 }
 
@@ -773,7 +900,22 @@ function StudentWorkspace({ resetToken }) {
   const [savedAt, setSavedAt] = useState("Saved in this browser");
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [coachError, setCoachError] = useState("");
+  const [isCoachLoading, setIsCoachLoading] = useState(false);
+  const [assignment, setAssignment] = useState(() => loadAssignmentFromStorage());
   const chatEndRef = useRef(null);
+
+  useEffect(() => {
+    function refreshAssignment(event) {
+      setAssignment(normalizeAssignment(event.detail || loadAssignmentFromStorage()));
+    }
+    window.addEventListener("endepth-assignment-updated", refreshAssignment);
+    window.addEventListener("storage", refreshAssignment);
+    return () => {
+      window.removeEventListener("endepth-assignment-updated", refreshAssignment);
+      window.removeEventListener("storage", refreshAssignment);
+    };
+  }, []);
 
   useEffect(() => {
     if (resetToken === 0) return;
@@ -902,31 +1044,59 @@ function StudentWorkspace({ resetToken }) {
     }
   }
 
-  function sendMessage() {
+  async function sendMessage() {
     const text = newMessage.trim();
-    if (!text) return;
+    if (!text || isCoachLoading || coachTurnCount >= assignment.maxCoachTurns) return;
 
     const studentMessage = {
       id: Date.now(),
       role: "student",
       text,
     };
-    const nextQuestion = coachQuestion({
-      text,
-      move: selectedMove,
-      evidence,
-      significance,
-    });
-    const coachMessage = {
-      id: Date.now() + 1,
-      role: "coach",
-      text: nextQuestion.text,
-      move: nextQuestion.move,
-    };
-
-    setMessages((current) => [...current, studentMessage, coachMessage]);
+    const optimisticMessages = [...messages, studentMessage];
+    setMessages(optimisticMessages);
     setNewMessage("");
+    setCoachError("");
+    setIsCoachLoading(true);
+
+    try {
+      const response = await fetch("/api/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assignment: {
+            courseName: assignment.courseName,
+            assignmentTitle: assignment.assignmentTitle,
+            centralQuestion: assignment.centralQuestion,
+            sourceTitle: assignment.sourceTitle,
+            sourcePassage: assignment.sourcePassage,
+            studentDirections: assignment.studentDirections,
+            coachingFocus: assignment.coachingFocus,
+            evidenceRequirement: assignment.evidenceRequirement,
+            maxCoachTurns: assignment.maxCoachTurns,
+          },
+          initialResponse,
+          evidence,
+          significance,
+          selectedMove,
+          messages: optimisticMessages.slice(-8).map(({ role, text }) => ({ role, text })),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The coach could not respond right now.");
+      const coachMessage = { id: Date.now() + 1, role: "coach", text: data.question, move: assignment.coachingFocus };
+      setMessages((current) => [...current, coachMessage]);
+    } catch (error) {
+      const fallback = coachQuestion({ text, move: selectedMove, evidence, significance });
+      setCoachError(`${error.message} A local prototype question is shown instead.`);
+      setMessages((current) => [...current, { id: Date.now() + 1, role: "coach", text: fallback.text, move: fallback.move }]);
+    } finally {
+      setIsCoachLoading(false);
+    }
   }
+
+  const coachTurnCount = messages.filter((message) => message.role === "coach").length;
+  const coachLimitReached = coachTurnCount >= assignment.maxCoachTurns;
 
   function beginCardFromThinking() {
     if (!claim.trim()) {
@@ -945,10 +1115,10 @@ function StudentWorkspace({ resetToken }) {
       <section className="workspace-banner">
         <div>
           <div className="banner-meta">
-            <Pill tone="orange">{ASSIGNMENT.course}</Pill>
-            <span>{ASSIGNMENT.date}</span>
+            <Pill tone="orange">{assignment.courseName}</Pill>
+            <span>Harkness preparation</span>
           </div>
-          <h1>{ASSIGNMENT.title}</h1>
+          <h1>{assignment.assignmentTitle}</h1>
         </div>
         <div className="student-identity">
           <div className="student-avatar">DS</div>
@@ -967,10 +1137,18 @@ function StudentWorkspace({ resetToken }) {
           <section className="content-card assignment-card">
             <div className="card-kicker"><Icon name="book" /> Assignment</div>
             <h2>Entry question</h2>
-            <p className="assignment-prompt">{ASSIGNMENT.prompt}</p>
+            <p className="assignment-prompt">{assignment.centralQuestion}</p>
+            <div className="assignment-meta-grid">
+              <div><span>Teacher</span><strong>{assignment.teacherName}</strong></div>
+              <div><span>Course</span><strong>{assignment.courseName}</strong></div>
+            </div>
             <div className="passage-box">
-              <span>Assigned moment</span>
-              <p>“{ASSIGNMENT.passage}”</p>
+              <span>{assignment.sourceTitle}</span>
+              <p>{assignment.sourcePassage}</p>
+            </div>
+            <div className="assignment-directions">
+              <div><strong>Directions</strong><p>{assignment.studentDirections}</p></div>
+              <div><strong>Evidence requirement</strong><p>{assignment.evidenceRequirement}</p></div>
             </div>
             <div className="assignment-note">
               <Icon name="shield" />
@@ -992,12 +1170,14 @@ function StudentWorkspace({ resetToken }) {
                 {readiness.initial ? <Pill tone="green" icon="check">Complete</Pill> : null}
               </div>
               <FieldHeader
+                htmlFor="initial-response"
                 label="Initial response"
                 helper="What do you notice, suspect, or find difficult to explain?"
                 value={initialResponse}
                 minimum={40}
               />
               <textarea
+                id="initial-response"
                 className="large-textarea"
                 value={initialResponse}
                 onChange={(event) => setInitialResponse(event.target.value)}
@@ -1029,7 +1209,7 @@ function StudentWorkspace({ resetToken }) {
                     <div className="card-kicker">One question at a time</div>
                     <h2>Use the Socratic coach</h2>
                   </div>
-                  <Pill tone="neutral">Demo coach · no live AI</Pill>
+                  <Pill tone="neutral">Question {Math.min(coachTurnCount, assignment.maxCoachTurns)} of {assignment.maxCoachTurns}</Pill>
                 </div>
 
                 <div className="move-picker">
@@ -1071,6 +1251,10 @@ function StudentWorkspace({ resetToken }) {
                   <div ref={chatEndRef} />
                 </div>
 
+                {coachLimitReached ? (
+                  <div className="inline-notice complete-notice">The coaching conversation is complete. Use your existing thinking to finish the Harkness Preparation Card.</div>
+                ) : null}
+                {coachError ? <div className="inline-notice">{coachError}</div> : null}
                 <div className="composer">
                   <textarea
                     value={newMessage}
@@ -1083,16 +1267,17 @@ function StudentWorkspace({ resetToken }) {
                     }}
                     rows={3}
                     placeholder="Respond with your own thinking…"
+                    disabled={coachLimitReached || isCoachLoading}
                   />
                   <div className="composer-footer">
-                    <span>⌘/Ctrl + Enter to send</span>
+                    <span>{isCoachLoading ? "Coach is reading…" : "⌘/Ctrl + Enter to send"}</span>
                     <button
                       className="primary-button compact"
                       type="button"
                       onClick={sendMessage}
-                      disabled={!newMessage.trim()}
+                      disabled={!newMessage.trim() || coachLimitReached || isCoachLoading}
                     >
-                      Send thinking <Icon name="arrow" />
+                      {isCoachLoading ? "Asking coach…" : "Send thinking"} <Icon name="arrow" />
                     </button>
                   </div>
                 </div>
@@ -1114,12 +1299,14 @@ function StudentWorkspace({ resetToken }) {
               <div className="field-stack">
                 <div>
                   <FieldHeader
+                    htmlFor="textual-evidence"
                     label="Exact textual moment"
                     helper="Paste a short quotation or describe the precise action, contrast, or pattern."
                     value={evidence}
                     minimum={8}
                   />
                   <textarea
+                    id="textual-evidence"
                     value={evidence}
                     onChange={(event) => setEvidence(event.target.value)}
                     rows={4}
@@ -1127,12 +1314,14 @@ function StudentWorkspace({ resetToken }) {
                 </div>
                 <div>
                   <FieldHeader
+                    htmlFor="significance"
                     label="Why this detail matters"
                     helper="Explain what the moment adds to or complicates about your interpretation."
                     value={significance}
                     minimum={8}
                   />
                   <textarea
+                    id="significance"
                     value={significance}
                     onChange={(event) => setSignificance(event.target.value)}
                     rows={4}
@@ -1159,7 +1348,7 @@ function StudentWorkspace({ resetToken }) {
                 <div className="prep-card-header">
                   <div>
                     <span>Harkness Preparation Card</span>
-                    <strong>{ASSIGNMENT.title}</strong>
+                    <strong>{assignment.assignmentTitle}</strong>
                   </div>
                   <div className="mini-brand"><LogoMark /> EnDepth</div>
                 </div>
@@ -1334,10 +1523,10 @@ function TeacherDashboard() {
         <div>
           <div className="banner-meta">
             <Pill tone="orange">Teacher dashboard</Pill>
-            <span>Period 3 · Fictional Worlds</span>
+            <span>Demo roster</span>
           </div>
-          <h1>{ASSIGNMENT.title}</h1>
-          <p>{ASSIGNMENT.date}</p>
+          <h1>{assignment.assignmentTitle}</h1>
+          <p>Harkness preparation</p>
         </div>
         <button className="primary-button" type="button">
           Create new assignment <Icon name="arrow" />
@@ -1485,7 +1674,7 @@ function TeacherDashboard() {
           <div className="assignment-summary">
             <div>
               <span>Entry question</span>
-              <p>{ASSIGNMENT.prompt}</p>
+              <p>{assignment.centralQuestion}</p>
             </div>
             <div className="teacher-expectations">
               {[
@@ -1529,9 +1718,10 @@ export default function App() {
       {view === "overview" ? (
         <Overview
           onOpenStudent={() => setView("student")}
-          onOpenTeacher={() => setView("teacher")}
+          onOpenTeacher={() => setView("setup")}
         />
       ) : null}
+      {view === "setup" ? <TeacherSetup onPreviewStudent={() => setView("student")} /> : null}
       {view === "student" ? <StudentWorkspace resetToken={resetToken} /> : null}
       {view === "teacher" ? <TeacherDashboard /> : null}
 
@@ -1541,8 +1731,7 @@ export default function App() {
           <span>EnDepth interactive prototype</span>
         </div>
         <p>
-          Demonstration only. The coach responses and dashboard data are mocked;
-          no student data is transmitted.
+          Demonstration only. Assignments and student preparation are saved in this browser; coach questions use the secure server route when configured.
         </p>
       </footer>
     </div>
