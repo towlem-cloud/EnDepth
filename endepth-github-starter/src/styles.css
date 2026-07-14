@@ -2202,3 +2202,143 @@ button.roster-row:hover {
     transition: none !important;
   }
 }
+
+input,
+select {
+  width: 100%;
+  border: 1px solid var(--line-dark);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  padding: 12px 14px;
+  line-height: 1.4;
+}
+
+select:focus-visible,
+input:focus-visible {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.1);
+  outline: none;
+}
+
+.setup-banner p {
+  max-width: 920px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.setup-note {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  background: var(--orange-soft);
+}
+
+.setup-note svg {
+  flex: 0 0 auto;
+  color: var(--orange-dark);
+}
+
+.setup-note p {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.setup-form-card {
+  display: grid;
+  gap: 24px;
+}
+
+.setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.setup-field.wide {
+  grid-column: 1 / -1;
+}
+
+.setup-field label {
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.setup-field small {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+.field-error {
+  color: #a33a1a;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.assignment-meta-grid,
+.assignment-directions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.assignment-meta-grid div,
+.assignment-directions div {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 250, 245, 0.76);
+  padding: 13px 14px;
+}
+
+.assignment-meta-grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.assignment-meta-grid strong,
+.assignment-directions strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+.assignment-directions p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.complete-notice {
+  border-color: #cde9dd;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+@media (max-width: 720px) {
+  .setup-grid,
+  .assignment-meta-grid,
+  .assignment-directions {
+    grid-template-columns: 1fr;
+  }
+}
